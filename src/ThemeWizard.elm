@@ -17,6 +17,7 @@ families, the link colours and per-variant button colours with hover/active shad
 text colour) from them.
 -}
 
+import Field exposing (Field)
 import Html exposing (Html, button, div, input, label, option, select, span, text)
 import Html.Attributes exposing (class, classList, selected, type_, value)
 import Html.Events exposing (onClick, onInput)
@@ -103,6 +104,10 @@ view source =
         apply : Settings -> String
         apply next =
             applyWizard next source
+
+        setField : Field Settings String -> String -> String
+        setField f v =
+            apply (f.set v s)
     in
     div [ class "wz-form" ]
         [ div [ class "wz-intro" ]
@@ -110,28 +115,28 @@ view source =
         , paletteSection s apply
         , segmented "Corners (rounding)"
             [ ( "none", "None" ), ( "small", "Small" ), ( "medium", "Medium" ), ( "large", "Large" ) ]
-            s.corners
-            (\v -> apply { s | corners = v })
+            (#corners.get s)
+            (setField #corners)
         , segmented "Spacing (padding)"
             [ ( "small", "Small" ), ( "medium", "Medium" ), ( "large", "Large" ) ]
-            s.spacing
-            (\v -> apply { s | spacing = v })
+            (#spacing.get s)
+            (setField #spacing)
         , segmented "Headings & leads"
             [ ( "small", "Small" ), ( "medium", "Medium" ), ( "big", "Big" ) ]
-            s.headings
-            (\v -> apply { s | headings = v })
+            (#headings.get s)
+            (setField #headings)
         , segmented "Body text size"
             [ ( "12", "12px" ), ( "16", "16px" ), ( "18", "18px" ) ]
             (String.fromInt s.font)
-            (\v -> apply { s | font = Maybe.withDefault 16 (String.toInt v) })
+            (\v -> apply (#font.set (Maybe.withDefault 16 (String.toInt v)) s))
         , segmented "Border width"
             [ ( "thin", "Thin" ), ( "medium", "Medium" ), ( "thick", "Thick" ) ]
-            s.border
-            (\v -> apply { s | border = v })
+            (#border.get s)
+            (setField #border)
         , selectRow "Base font"
             [ ( "system", "System sans" ), ( "serif", "Serif" ), ( "mono", "Monospace" ) ]
-            s.family
-            (\v -> apply { s | family = v })
+            (#family.get s)
+            (setField #family)
         , div [ class "wz-actions" ]
             [ button [ class "wz-reset", onClick (removeBlock source) ]
                 [ text "Remove wizard styles" ]
@@ -179,17 +184,17 @@ paletteSection s apply =
                 in
                 div [ class "wz-seeds-grid" ]
                     [ div [ class "wz-seeds" ]
-                        [ seedPicker "Primary" p.primary (\v -> apply { s | c1 = v })
-                        , seedPicker "Secondary" p.secondary (\v -> apply { s | c2 = v })
-                        , seedPicker "Accent" p.info (\v -> apply { s | c3 = v })
+                        [ seedPicker "Primary" p.primary (\v -> apply (#c1.set v s))
+                        , seedPicker "Secondary" p.secondary (\v -> apply (#c2.set v s))
+                        , seedPicker "Accent" p.info (\v -> apply (#c3.set v s))
                         ]
                     , div [ class "wz-seeds" ]
-                        [ seedPicker "Success" p.success (\v -> apply { s | c4 = v })
-                        , seedPicker "Danger" p.danger (\v -> apply { s | c5 = v })
-                        , seedPicker "Warning" p.warning (\v -> apply { s | c6 = v })
+                        [ seedPicker "Success" p.success (\v -> apply (#c4.set v s))
+                        , seedPicker "Danger" p.danger (\v -> apply (#c5.set v s))
+                        , seedPicker "Warning" p.warning (\v -> apply (#c6.set v s))
                         ]
                     , div [ class "wz-seeds" ]
-                        [ seedPicker "Active" (activeColor s) (\v -> apply { s | c7 = v }) ]
+                        [ seedPicker "Active" (activeColor s) (\v -> apply (#c7.set v s)) ]
                     , div [ class "wz-hint" ]
                         [ text "Start from a preset; the semantic and active-state colours are derived from your primary — tweak any." ]
                     ]
