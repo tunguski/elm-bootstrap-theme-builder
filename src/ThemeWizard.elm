@@ -21,6 +21,8 @@ import Field exposing (Field)
 import Html exposing (Html, button, div, input, label, option, select, span, text)
 import Html.Attributes exposing (class, classList, selected, type_, value)
 import Html.Events exposing (onClick, onInput)
+import Kv.Codec as Kv
+import Record
 
 
 
@@ -277,111 +279,97 @@ selectRow labelText opts current onPick =
 -- READING SETTINGS FROM THE SOURCE
 
 
+onOffCodec : Kv.Codec Bool
+onOffCodec =
+    Kv.custom
+        (\b ->
+            if b then
+                "on"
+
+            else
+                "off"
+        )
+        (\s -> Ok (String.trim s == "on"))
+
+
+stringOr : String -> Kv.Codec String
+stringOr dflt =
+    Kv.custom identity
+        (\s ->
+            Ok
+                (if s == "" then
+                    dflt
+
+                 else
+                    s
+                )
+        )
+
+
+intOr : Int -> Kv.Codec Int
+intOr dflt =
+    Kv.custom String.fromInt
+        (\s -> Ok (Maybe.withDefault dflt (String.toInt (String.trim s))))
+
+
+settingsCodec : Kv.CodecOf Settings
+settingsCodec =
+    (derive Kv.CodecOf Settings)
+        |> Kv.toBuilder
+        |> Kv.optional #corners defaults.corners
+        |> Kv.withCodec #corners (stringOr defaults.corners)
+        |> Kv.optional #spacing defaults.spacing
+        |> Kv.withCodec #spacing (stringOr defaults.spacing)
+        |> Kv.optional #palette defaults.palette
+        |> Kv.withCodec #palette (stringOr defaults.palette)
+        |> Kv.optional #custom defaults.custom
+        |> Kv.withCodec #custom onOffCodec
+        |> Kv.optional #c1 defaults.c1
+        |> Kv.withCodec #c1 (stringOr defaults.c1)
+        |> Kv.optional #c2 defaults.c2
+        |> Kv.withCodec #c2 (stringOr defaults.c2)
+        |> Kv.optional #c3 defaults.c3
+        |> Kv.withCodec #c3 (stringOr defaults.c3)
+        |> Kv.optional #c4 defaults.c4
+        |> Kv.optional #c5 defaults.c5
+        |> Kv.optional #c6 defaults.c6
+        |> Kv.optional #c7 defaults.c7
+        |> Kv.optional #headings defaults.headings
+        |> Kv.withCodec #headings (stringOr defaults.headings)
+        |> Kv.optional #font defaults.font
+        |> Kv.withCodec #font (intOr defaults.font)
+        |> Kv.optional #border defaults.border
+        |> Kv.withCodec #border (stringOr defaults.border)
+        |> Kv.optional #family defaults.family
+        |> Kv.withCodec #family (stringOr defaults.family)
+        |> Kv.build
+
+
 readSettings : String -> Settings
 readSettings source =
     case List.filter (\l -> String.startsWith configPrefix (String.trimLeft l)) (String.lines source) of
         line :: _ ->
-            settingsFrom (parseConfig line)
+            let
+                body =
+                    line
+                        |> String.trim
+                        |> dropPrefix configPrefix
+                        |> dropSuffix "*/"
+                        |> String.trim
+                        |> String.words
+                        |> String.join "\n"
+            in
+            Result.withDefault defaults (Kv.parse settingsCodec body)
 
         [] ->
             defaults
 
 
-{-| Parse a `/* @wizard:config k=v k=v … */` line into key/value pairs. -}
-parseConfig : String -> List ( String, String )
-parseConfig line =
-    let
-        inner =
-            line
-                |> String.trim
-                |> dropPrefix configPrefix
-                |> dropSuffix "*/"
-                |> String.trim
-    in
-    inner
-        |> String.words
-        |> List.filterMap
-            (\tok ->
-                case String.indexes "=" tok of
-                    i :: _ ->
-                        Just ( String.left i tok, String.dropLeft (i + 1) tok )
-
-                    [] ->
-                        Nothing
-            )
-
-
-settingsFrom : List ( String, String ) -> Settings
-settingsFrom kv =
-    let
-        g key dflt =
-            case List.filter (\( k, _ ) -> k == key) kv of
-                ( _, v ) :: _ ->
-                    if v == "" then
-                        dflt
-
-                    else
-                        v
-
-                [] ->
-                    dflt
-    in
-    { corners = g "corners" defaults.corners
-    , spacing = g "spacing" defaults.spacing
-    , palette = g "palette" defaults.palette
-    , custom = g "custom" "off" == "on"
-    , c1 = g "c1" defaults.c1
-    , c2 = g "c2" defaults.c2
-    , c3 = g "c3" defaults.c3
-    , c4 = g "c4" defaults.c4
-    , c5 = g "c5" defaults.c5
-    , c6 = g "c6" defaults.c6
-    , c7 = g "c7" defaults.c7
-    , headings = g "headings" defaults.headings
-    , font = Maybe.withDefault defaults.font (String.toInt (g "font" (String.fromInt defaults.font)))
-    , border = g "border" defaults.border
-    , family = g "family" defaults.family
-    }
-
-
 configLine : Settings -> String
 configLine s =
     configPrefix
-        ++ " corners="
-        ++ s.corners
-        ++ " spacing="
-        ++ s.spacing
-        ++ " palette="
-        ++ s.palette
-        ++ " custom="
-        ++ (if s.custom then
-                "on"
-
-            else
-                "off"
-           )
-        ++ " c1="
-        ++ s.c1
-        ++ " c2="
-        ++ s.c2
-        ++ " c3="
-        ++ s.c3
-        ++ " c4="
-        ++ s.c4
-        ++ " c5="
-        ++ s.c5
-        ++ " c6="
-        ++ s.c6
-        ++ " c7="
-        ++ s.c7
-        ++ " headings="
-        ++ s.headings
-        ++ " font="
-        ++ String.fromInt s.font
-        ++ " border="
-        ++ s.border
-        ++ " family="
-        ++ s.family
+        ++ " "
+        ++ String.join " " (String.lines (Kv.format settingsCodec s))
         ++ " */"
 
 
@@ -725,20 +713,16 @@ fontFamily f =
             "var(--bs-font-sans-serif)"
 
 
+paletteTable : Record.Table Palette String
+paletteTable =
+    derive Record.Table Palette
+
+
 {-| The full set of themed-colour `( name, value )` pairs for a palette: each colour's
 base/rgb/emphasis/subtle family, plus the link colours derived from `primary`. -}
 colorPairs : Palette -> List ( String, String )
 colorPairs p =
-    List.concatMap colorFamilyPairs
-        [ ( "primary", p.primary )
-        , ( "secondary", p.secondary )
-        , ( "success", p.success )
-        , ( "info", p.info )
-        , ( "warning", p.warning )
-        , ( "danger", p.danger )
-        , ( "light", p.light )
-        , ( "dark", p.dark )
-        ]
+    List.concatMap colorFamilyPairs (Record.toPairs paletteTable p)
         ++ [ ( "--bs-link-color", p.primary )
            , ( "--bs-link-color-rgb", rgbOf p.primary )
            , ( "--bs-link-hover-color", mixHex p.primary "#000000" 0.2 )
@@ -760,14 +744,9 @@ colorFamilyPairs ( name, c ) =
 variables don't reach them — we set the components directly). -}
 buttonRules : Palette -> List String
 buttonRules p =
-    List.concatMap buttonRule
-        [ ( "primary", p.primary )
-        , ( "secondary", p.secondary )
-        , ( "success", p.success )
-        , ( "danger", p.danger )
-        , ( "warning", p.warning )
-        , ( "info", p.info )
-        ]
+    Record.toPairs paletteTable p
+        |> List.filter (\( k, _ ) -> k /= "light" && k /= "dark")
+        |> List.concatMap buttonRule
 
 
 buttonRule : ( String, String ) -> List String
